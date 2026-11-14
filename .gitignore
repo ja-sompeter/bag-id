@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# next
+.next/
+out/
+build/
+next-env.d.ts
+
+# env — never commit credentials
+.env
+.env.local
+.env.*.local
+.env.production
+!.env.example
+
+# misc
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.vercel
+*.tsbuildinfo
+coverage/
+
+# local toolchain (portable Node used only for local builds)
+.tools/
+
+# supabase local state
+supabase/.branches
+supabase/.temp
+
+# agent workspace metadata
+.freebuff/

@@ -1,0 +1,62 @@
+name: Bug report
+description: Something in BAG ID does not work as expected.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. Do **not** include passwords, service-role keys,
+        API keys, customer data or `.env` contents. Report security vulnerabilities privately
+        instead of opening a public issue.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the actual behaviour.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Sign in as a demo customer
+        2. Open /dashboard/tags/...
+        3. Toggle lost mode
+        4. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Landing page
+        - Authentication
+        - Dashboard / editor
+        - Public luggage profile
+        - Contact form / inbox
+        - Admin / production
+        - Database / RLS
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser, device and whether you ran locally or on a deployment.
+      placeholder: Chrome 131 on Android 15, local development
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste error messages or server logs after removing any secrets.
+      render: shell

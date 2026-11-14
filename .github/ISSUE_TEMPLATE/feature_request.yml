@@ -1,0 +1,49 @@
+name: Feature request
+description: Suggest an improvement to BAG ID.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        BAG ID is an NFC identification product, not a GPS tracker. Requests for location
+        tracking, cameras or hardware alarms are outside the product scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe the situation, not the implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Landing page
+        - Authentication
+        - Dashboard / editor
+        - Public luggage profile
+        - Contact form / inbox
+        - Admin / production
+        - Developer experience / docs
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: This request fits an NFC identification product (no GPS or live tracking).
+          required: true

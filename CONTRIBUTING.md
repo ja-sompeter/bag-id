@@ -28,6 +28,26 @@ existing architecture and security model.
 
 - Describe what changed, why, and how you verified it. Screenshots help for UI changes.
 
+## Publishing changes
+
+Nothing is synchronised automatically: a change reaches GitHub only after it is committed **and**
+pushed. A local edit alone, or a commit that is never pushed, leaves GitHub behind.
+
+```bash
+git status                            # what changed
+git add -A                            # stage intended files; local .env files are ignored
+git diff --cached                     # review before committing
+git commit -m "Imperative summary of the change"
+git push origin main                  # publish to GitHub
+git ls-remote origin refs/heads/main  # confirm this SHA equals `git rev-parse HEAD`
+```
+
+- `.env`, `.env.local` and `.env.staging.local` are gitignored and must never be committed.
+- If `git push` is rejected, run `git fetch origin` and reconcile with `git pull --rebase`;
+  never force push.
+- If the push prompts for credentials, authenticate with `gh auth login` or a GitHub personal
+  access token; HTTPS remotes do not read from the env files.
+
 ## Code conventions
 
 - TypeScript strict mode. No `any` unless it is contained and commented.

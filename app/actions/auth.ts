@@ -7,7 +7,7 @@ import { emailSchema, loginSchema, registerSchema, resetSchema } from "@/lib/val
 import { fieldText, firstIssue, safeNext, type ActionState } from "@/lib/forms";
 
 const CONFIG_ERROR =
-  "BAG ID is not connected to Supabase yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local, then restart the server.";
+  "BAG ID is not connected to Supabase yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to .env.local, then restart the server.";
 
 export async function loginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = loginSchema.safeParse({

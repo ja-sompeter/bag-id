@@ -8,11 +8,15 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:staging": "node scripts/run-staging.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "seed": "node --env-file=.env.local scripts/seed-demo.mjs"
+    "check:supabase": "node --env-file=.env.local scripts/check-supabase.mjs",
+    "test:logic": "node --experimental-strip-types --no-warnings scripts/test-logic.mjs",
+    "seed": "node --env-file=.env.local scripts/seed-demo.mjs",
+    "seed:staging": "node --env-file=.env.staging.local scripts/seed-demo.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",
@@ -21,6 +25,7 @@
     "next": "^15.5.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "server-only": "^0.0.1",
     "zod": "^3.24.0"
   },
   "devDependencies": {

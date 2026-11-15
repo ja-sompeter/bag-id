@@ -7,7 +7,7 @@ export async function createClient() {
   assertSupabase();
   const store = await cookies();
 
-  return createServerClient(env.supabaseUrl, env.supabaseAnonKey, {
+  return createServerClient(env.supabaseUrl, env.supabaseKey, {
     cookies: {
       getAll() {
         return store.getAll();

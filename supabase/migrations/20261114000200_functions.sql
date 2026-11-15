@@ -40,7 +40,7 @@ as $$
       ),
       'luggage', jsonb_build_object(
         'name', lp.luggage_name,
-        'type', coalesce(lp.luggage_type, 'suitcase'),
+        'type', case when coalesce(ps.show_luggage_details, true) then coalesce(lp.luggage_type, 'suitcase') end,
         'brand', case when coalesce(ps.show_luggage_details, true) then lp.brand end,
         'colour', case when coalesce(ps.show_luggage_details, true) then lp.colour end,
         'size', case when coalesce(ps.show_luggage_details, true) then lp.size end,

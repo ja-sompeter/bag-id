@@ -1,28 +1,54 @@
 /**
  * Development demo data for BAG ID. Creates fictional customers only.
  *
- *   npm run seed
+ *   ALLOW_DEMO_SEED=1 npm run seed            (local / .env.local)
+ *   ALLOW_DEMO_SEED=1 npm run seed:staging    (staging / .env.staging.local)
  *
- * Requires NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env.local.
- * Safe to re-run: demo tags for the three demo tokens are replaced.
+ * Requires NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the env
+ * file the command loads. Refuses the production project URL and NODE_ENV or
+ * VERCEL_ENV production. Demo accounts get random passwords that are never
+ * printed. Safe to re-run: demo tags for the demo tokens are replaced.
  */
 import { createClient } from "@supabase/supabase-js";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+
+if (process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production") {
+  console.error("Refusing to seed demo data: NODE_ENV/VERCEL_ENV is production.");
+  process.exit(1);
+}
+
+if (process.env.ALLOW_DEMO_SEED !== "1") {
+  console.error("Refusing to seed demo data: set ALLOW_DEMO_SEED=1 to confirm.");
+  process.exit(1);
+}
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 if (!url || !serviceKey) {
-  console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env.local");
+  console.error("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in the active env file");
   process.exit(1);
 }
+
+// NODE_ENV is unset for `node --env-file=.env.local scripts/seed-demo.mjs`, so the
+// guard above misses the real production project. The ref is public (it ships in
+// the browser bundle), so refuse it by name: demo data belongs in staging only.
+if (url.includes("specrotehblwkvhagsrq")) {
+  console.error("Refusing to seed demo data: that URL is the production Supabase project.");
+  process.exit(1);
+}
+
+console.log(`Seeding target: ${new URL(url).host}\n`);
 
 const admin = createClient(url, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
-const PASSWORD = "BagIdDemo2026!";
 const DEMO_CODE = "BAGID-DEMO-2026";
+
+function randomDemoPassword() {
+  return randomBytes(32).toString("base64url");
+}
 
 const people = [
   {
@@ -97,7 +123,7 @@ const people = [
 async function ensureUser(email, fullName) {
   const { data: created, error } = await admin.auth.admin.createUser({
     email,
-    password: PASSWORD,
+    password: randomDemoPassword(),
     email_confirm: true,
     user_metadata: { full_name: fullName },
   });
@@ -179,11 +205,11 @@ async function main() {
   if (unassignedError) throw unassignedError;
 
   console.log("Demo data ready.\n");
-  console.log("Profiles:");
-  console.log(`  peter@bagid.example   / ${PASSWORD}  ->  /b/${people[0].token}`);
-  console.log(`  lucia@bagid.example   / ${PASSWORD}  ->  /b/${people[1].token}`);
-  console.log(`  admin@bagid.example   / ${PASSWORD}  (admin)`);
-  console.log(`Unassigned tag for activation testing: code ${DEMO_CODE} (public token R6tYs3Hd8VfE)`);
+  console.log("Profiles (random passwords were generated and are not printed):");
+  console.log(`  peter@bagid.example   ->  /b/${people[0].token}`);
+  console.log(`  lucia@bagid.example   ->  /b/${people[1].token}`);
+  console.log("  admin@bagid.example   (admin; reset its password in Supabase Auth to sign in)");
+  console.log("Unassigned demo tag token: R6tYs3Hd8VfE (activation code is not printed).");
 }
 
 main().catch((error) => {

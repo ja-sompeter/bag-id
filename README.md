@@ -50,13 +50,13 @@ No app is needed on either side. BAG ID identifies luggage; it does not track lo
 | Admin dashboard, batch generation, CSV export, search, manual assignment, revoke/deactivate | Implemented |
 | Production API for a future local USB NFC writer + production logs | Implemented (key-protected) |
 | Database schema, indexes, RLS policies, SQL functions | Implemented (`supabase/migrations`) |
-| Demo data (fictional customers, two public profiles, one activatable tag) | Implemented (`npm run seed`) |
+| Demo data (fictional customers, two public profiles, one activatable tag) | Implemented (`ALLOW_DEMO_SEED=1 npm run seed`) |
 | Account deletion and tag revocation on deletion | Implemented |
 | English copy centralised for future Slovak translation | Implemented (`lib/i18n.ts`) |
 | SEO: metadata, Open Graph image, robots, sitemap, noindex on private pages | Implemented |
 
 Not implemented (deliberately, see §11): email address change flow, admin user management UI,
-image garbage collection, Slovak translation, automated test suite, NFC writing from the browser.
+image garbage collection, Slovak translation, automated database integration suite, NFC writing from the browser.
 
 ---
 
@@ -137,14 +137,15 @@ never cutting validation, security or accessibility. See `AGENTS.md`.
 2. Choose a region close to Slovakia (for example `eu-central-1`).
 3. Open **Project Settings → API** and copy:
    - Project URL → `NEXT_PUBLIC_SUPABASE_URL`
-   - `anon` / publishable key → `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - publishable key → `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (legacy anon keys also work)
    - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (**server only, never expose**)
-4. Open **SQL Editor** and run the three migration files **in filename order**:
+4. Open **SQL Editor** and run `supabase/setup.sql` (or the migration files in filename order):
 
    ```
    supabase/migrations/20261114000100_schema.sql
    supabase/migrations/20261114000200_functions.sql
    supabase/migrations/20261114000300_policies.sql
+   supabase/migrations/20261115000100_hardening.sql
    ```
 
    Alternatively use the Supabase CLI:
@@ -189,7 +190,7 @@ cp .env.example .env.local
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | yes | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Public anon key (RLS-protected) |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | yes | Public publishable key (RLS-protected); `NEXT_PUBLIC_SUPABASE_ANON_KEY` is accepted as a legacy fallback |
 | `SUPABASE_SERVICE_ROLE_KEY` | yes for activation/contact/admin | Server-only key; never prefix with `NEXT_PUBLIC_` |
 | `NEXT_PUBLIC_SITE_URL` | yes | Base URL used in NFC links, auth redirects, CSV exports |
 | `NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET` | no | Storage bucket (default `media`) |
@@ -197,6 +198,8 @@ cp .env.example .env.local
 | `NOTIFICATION_FROM_EMAIL` | no | Verified sender for Resend |
 | `CONTACT_IP_SALT` | recommended | Salt for hashed finder IPs in rate limiting |
 | `PRODUCTION_API_KEY` | no | Enables the local NFC writer production API |
+
+Run `npm run check:supabase` after applying the schema to verify the tables, auth service and `media` bucket.
 
 Nothing secret is ever imported into a client component. Only `NEXT_PUBLIC_*` values reach the browser.
 
@@ -209,7 +212,7 @@ Prerequisites: **Node.js 20.9+** (22 LTS recommended) and npm.
 ```bash
 npm install
 cp .env.example .env.local     # then fill in your Supabase keys
-npm run seed                   # optional: fictional demo data
+ALLOW_DEMO_SEED=1 npm run seed # optional: fictional demo data
 npm run dev
 ```
 
@@ -222,7 +225,7 @@ npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
 npm run build       # production build
 npm start           # run the production build
-npm run seed        # demo data (needs .env.local, uses the service role)
+ALLOW_DEMO_SEED=1 npm run seed # demo data (needs .env.local; uses the service role)
 ```
 
 > This workspace was verified with a project-local Node 22 in `.tools/` (gitignored) because the
@@ -236,28 +239,31 @@ npm run lint        # ESLint (Next.js core web vitals)
 npm run build       # production build, route and type validation
 ```
 
-There is no automated test suite yet. For anything touching the database, also verify manually:
-create two accounts, activate a demo tag, save a profile, confirm the public page reflects it
-immediately, send a contact message and read it in the inbox, then try to open the first customer's
-records while signed in as the second (it must 404 or return nothing).
+`npm run test:logic` covers token/CSV/redirect helpers and the demo-seed production guard. For
+anything touching the database, also verify manually: create two accounts, activate a demo tag,
+save a profile, confirm the public page reflects it immediately, send a contact message and read it
+in the inbox, then try to open the first customer's records while signed in as the second (it must
+404 or return nothing).
 
 ### Demo data
 
-`npm run seed` creates **fictional** customers and tags:
+`ALLOW_DEMO_SEED=1 npm run seed` creates **fictional** customers and tags:
 
-| Login | Password | Public profile |
-| --- | --- | --- |
-| `peter@bagid.example` | `BagIdDemo2026!` | `/b/K7mPq2Xr9TaB` |
-| `lucia@bagid.example` | `BagIdDemo2026!` | `/b/W4nBv8Lz3QcD` |
-| `admin@bagid.example` | `BagIdDemo2026!` | admin access |
+| Login | Public profile |
+| --- | --- |
+| `peter@bagid.example` | `/b/K7mPq2Xr9TaB` |
+| `lucia@bagid.example` | `/b/W4nBv8Lz3QcD` |
+| `admin@bagid.example` | admin access |
 
-It also creates an **unassigned** tag for activation testing:
+The seed generates random passwords per account and never prints them. Reset a demo account's
+password in Supabase Auth if you need to sign in. It also creates an **unassigned** tag with public
+token `R6tYs3Hd8VfE`; its activation code is not printed. The seed refuses to run when
+`NODE_ENV`/`VERCEL_ENV` is `production` and requires the explicit confirmation above. Re-running
+the seed replaces the demo tags; it never touches other accounts.
 
-- Public token: `R6tYs3Hd8VfE`
-- Activation code: `BAGID-DEMO-2026`
-
-Sign in as Peter, choose **Activate a tag**, and use that code. Re-running the seed replaces the
-demo tags; it never touches other accounts.
+If this project was seeded before this guard was added, reset or delete the demo
+`admin@bagid.example` account in Supabase Auth. The seed does not change passwords on existing
+accounts, so an old known password would otherwise remain valid.
 
 Peter's profile: black Samsonite suitcase, Vienna → Barcelona, Austrian Airlines OS391,
 12–21 June 2026. Lucia's profile: green Osprey backpack, Bratislava → Lisbon, TAP TP1235 —
@@ -403,8 +409,9 @@ cookie sessions.
   Contact-message limits are enforced in PostgreSQL and survive restarts.
 - **NFC writing** is not performed by the web app, by design. Only the production API and CSV export
   are provided for the local writer.
-- **Automated tests**: no test suite yet. Validation was done with `tsc`, ESLint and a production
-  build; the database flows require a configured Supabase project.
+- **Automated tests**: `npm run test:logic` covers token/CSV/redirect helpers and the demo-seed
+  production guard. `supabase/tests/activation_invariants.sql` is a rollback-only database test for
+  activation ownership and revocation; run it against a disposable/local Supabase database.
 - **Terms and privacy** are practical starting templates for a student company, not legal advice.
 
 ---

@@ -21,6 +21,8 @@ export function fieldChecked(formData: FormData, key: string): boolean {
 /** Only relative paths are accepted, so ?next= cannot become an open redirect. */
 export function safeNext(value: string | null | undefined, fallback = "/dashboard"): string {
   if (!value || !value.startsWith("/") || value.startsWith("//")) return fallback;
+  // Browsers may normalise a backslash to a slash, turning /\evil into //evil.
+  if (value.includes("\\") || /[\u0000-\u001f]/.test(value)) return fallback;
   return value;
 }
 

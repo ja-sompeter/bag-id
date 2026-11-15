@@ -36,7 +36,14 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        {env.isStaging && (
+          <div className="bg-amber-400 px-4 py-1 text-center text-sm font-medium text-stone-900">
+            Staging environment — not production data
+          </div>
+        )}
+        {children}
+      </body>
     </html>
   );
 }

@@ -9,7 +9,7 @@ existing architecture and security model.
 2. `npm install`
 3. `cp .env.example .env.local` and add your Supabase credentials.
 4. Apply the SQL files in `supabase/migrations/` in filename order.
-5. `npm run seed` for fictional demo data (optional).
+5. `ALLOW_DEMO_SEED=1 npm run seed` for fictional demo data (optional; never in production).
 6. `npm run dev`
 
 ## Workflow

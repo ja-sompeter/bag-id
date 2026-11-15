@@ -9,7 +9,7 @@ import { activationSchema, luggageSchema } from "@/lib/validation";
 import { fieldChecked, fieldOptional, fieldText, firstIssue, type ActionState } from "@/lib/forms";
 import { hashActivationCode } from "@/lib/tokens";
 import { rateLimit } from "@/lib/rate-limit";
-import { uploadImage, readImageField } from "@/lib/storage";
+import { uploadImage, readImageField, deleteStoredImage } from "@/lib/storage";
 import { one } from "@/lib/relations";
 import type { LuggageType } from "@/lib/types";
 
@@ -20,7 +20,7 @@ async function ownedLuggage(profileId: string, tagId: string) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("luggage_profiles")
-    .select("id, tag_id, owner_id, luggage_name, tags(token)")
+    .select("id, tag_id, owner_id, luggage_name, image_url, tags(token)")
     .eq("id", profileId)
     .eq("tag_id", tagId)
     .eq("owner_id", user.id)
@@ -30,6 +30,7 @@ async function ownedLuggage(profileId: string, tagId: string) {
     ? {
         user,
         supabase,
+        imageUrl: data.image_url as string | null,
         token: one((data.tags as unknown as { token: string } | { token: string }[] | null))?.token ?? null,
       }
     : null;
@@ -203,11 +204,12 @@ export async function setLostModeAction(formData: FormData): Promise<void> {
     .maybeSingle();
   if (!data) return;
 
-  await supabase
+  const { error } = await supabase
     .from("luggage_profiles")
     .update({ is_lost: isLost })
     .eq("id", profileId)
     .eq("owner_id", user.id);
+  if (error) console.error("lost mode update failed", error.message);
 
   const token = one((data.tags as unknown as { token: string } | { token: string }[] | null))?.token;
   revalidatePath("/dashboard");
@@ -223,13 +225,16 @@ export async function setTagStatusAction(formData: FormData): Promise<void> {
   const admin = createAdminClient();
   const { data: tag } = await admin
     .from("tags")
-    .select("id, token, owner_id")
+    .select("id, token, owner_id, status")
     .eq("id", tagId)
     .eq("owner_id", user.id)
     .maybeSingle();
   if (!tag) return;
+  // Revocation is terminal for owners; a crafted request must not revive it.
+  if (tag.status === "revoked" && nextStatus !== "revoked") return;
 
-  await admin.from("tags").update({ status: nextStatus }).eq("id", tagId).eq("owner_id", user.id);
+  const { error } = await admin.from("tags").update({ status: nextStatus }).eq("id", tagId).eq("owner_id", user.id);
+  if (error) console.error("tag status update failed", error.message);
 
   revalidatePath("/dashboard");
   revalidatePath(`/dashboard/tags/${tagId}/edit`);
@@ -248,12 +253,17 @@ export async function uploadLuggageImageAction(_prev: ActionState, formData: For
   if (!owned) return { error: "That luggage profile is not part of your account." };
 
   try {
+    const oldUrl = owned.imageUrl;
     const url = await uploadImage(image.file, owned.user.id, "luggage");
     const { error } = await owned.supabase
       .from("luggage_profiles")
       .update({ image_url: url })
       .eq("id", profileId);
-    if (error) throw new Error(error.message);
+    if (error) {
+      await deleteStoredImage(url);
+      throw new Error(error.message);
+    }
+    await deleteStoredImage(oldUrl);
 
     revalidatePath(`/dashboard/tags/${tagId}/edit`);
     revalidatePath("/dashboard");
@@ -276,7 +286,12 @@ export async function removeLuggageImageAction(formData: FormData): Promise<void
   const owned = await ownedLuggage(profileId, tagId);
   if (!owned) return;
 
-  await owned.supabase.from("luggage_profiles").update({ image_url: null }).eq("id", profileId);
+  const { error } = await owned.supabase.from("luggage_profiles").update({ image_url: null }).eq("id", profileId);
+  if (error) {
+    console.error("luggage image removal failed", error.message);
+    return;
+  }
+  await deleteStoredImage(owned.imageUrl);
   revalidatePath(`/dashboard/tags/${tagId}/edit`);
   if (owned.token) revalidatePath(`/b/${owned.token}`);
 }
@@ -287,7 +302,11 @@ export async function markMessageReadAction(formData: FormData): Promise<void> {
 
   await requireUser("/dashboard/messages");
   const supabase = await createClient();
-  await supabase.from("contact_messages").update({ read_at: new Date().toISOString() }).eq("id", messageId);
+  const { error } = await supabase
+    .from("contact_messages")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", messageId);
+  if (error) console.error("mark message read failed", error.message);
   revalidatePath("/dashboard/messages");
   revalidatePath("/dashboard");
 }
@@ -295,10 +314,11 @@ export async function markMessageReadAction(formData: FormData): Promise<void> {
 export async function markAllMessagesReadAction(): Promise<void> {
   await requireUser("/dashboard/messages");
   const supabase = await createClient();
-  await supabase
+  const { error } = await supabase
     .from("contact_messages")
     .update({ read_at: new Date().toISOString() })
     .is("read_at", null);
+  if (error) console.error("mark all messages read failed", error.message);
   revalidatePath("/dashboard/messages");
   revalidatePath("/dashboard");
 }

@@ -133,7 +133,7 @@ export default async function PublicLuggagePage({ params }: PageProps) {
     luggage.brand,
     luggage.colour,
     luggage.size,
-    LUGGAGE_TYPE_LABEL[luggage.type] ?? "Luggage",
+    luggage.type ? LUGGAGE_TYPE_LABEL[luggage.type] : null,
   ].filter(Boolean) as string[];
 
   return (

@@ -7,7 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accountSchema } from "@/lib/validation";
 import { fieldText, firstIssue, type ActionState } from "@/lib/forms";
-import { readImageField, uploadImage } from "@/lib/storage";
+import { deleteStoredImage, deleteUserFolder, readImageField, uploadImage } from "@/lib/storage";
 
 export async function updateAccountAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const user = await requireUser("/dashboard/settings");
@@ -43,10 +43,16 @@ export async function uploadAvatarAction(_prev: ActionState, formData: FormData)
   if ("error" in image) return { error: image.error };
 
   try {
-    const url = await uploadImage(image.file, user.id, "avatar");
     const supabase = await createClient();
+    const { data: profile } = await supabase.from("profiles").select("avatar_url").eq("id", user.id).maybeSingle();
+    const oldUrl = profile?.avatar_url ?? null;
+    const url = await uploadImage(image.file, user.id, "avatar");
     const { error } = await supabase.from("profiles").update({ avatar_url: url }).eq("id", user.id);
-    if (error) throw new Error(error.message);
+    if (error) {
+      await deleteStoredImage(url);
+      throw new Error(error.message);
+    }
+    await deleteStoredImage(oldUrl);
 
     revalidatePath("/dashboard/settings");
     revalidatePath("/dashboard");
@@ -62,7 +68,12 @@ export async function uploadAvatarAction(_prev: ActionState, formData: FormData)
 
 export async function deleteAccountAction(): Promise<void> {
   const user = await requireUser("/dashboard/settings");
+  // Fail before deleting anything if the service key is unavailable.
   const admin = createAdminClient();
+  const supabase = await createClient();
+
+  const cleaned = await deleteUserFolder(user.id);
+  if (!cleaned) redirect("/dashboard/settings?delete=failed");
 
   // Revoke tags first so a stale tag can never render a deleted customer's data.
   await admin.from("tags").update({ status: "revoked", owner_id: null }).eq("owner_id", user.id);
@@ -74,7 +85,6 @@ export async function deleteAccountAction(): Promise<void> {
   }
 
   try {
-    const supabase = await createClient();
     await supabase.auth.signOut();
   } catch {
     // Session is invalid after deletion; the cookie is cleared on the next request.

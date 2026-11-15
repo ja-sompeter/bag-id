@@ -10,7 +10,7 @@ import type { PublicProfile } from "@/lib/types";
 export async function getPublicProfile(token: string): Promise<PublicProfile | null> {
   if (!isSupabaseConfigured() || !/^[A-Za-z0-9]{8,64}$/.test(token)) return null;
 
-  const supabase = createClient(env.supabaseUrl, env.supabaseAnonKey, {
+  const supabase = createClient(env.supabaseUrl, env.supabaseKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 

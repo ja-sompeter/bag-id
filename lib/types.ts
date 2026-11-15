@@ -54,7 +54,7 @@ export type PublicProfile = {
   };
   luggage?: {
     name: string;
-    type: LuggageType;
+    type?: LuggageType;
     brand: string | null;
     colour: string | null;
     size: string | null;

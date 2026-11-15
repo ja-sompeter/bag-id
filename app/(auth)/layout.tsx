@@ -28,7 +28,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             <Database size={14} className="mt-0.5 shrink-0" aria-hidden />
             <p>
               Supabase is not configured yet. Add <code>NEXT_PUBLIC_SUPABASE_URL</code>,{" "}
-              <code>NEXT_PUBLIC_SUPABASE_ANON_KEY</code> and <code>SUPABASE_SERVICE_ROLE_KEY</code> to{" "}
+              <code>NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> and <code>SUPABASE_SERVICE_ROLE_KEY</code> to{" "}
               <code>.env.local</code>, apply the migrations in <code>supabase/migrations</code>, then restart the app.
               See README.md for the full setup.
             </p>

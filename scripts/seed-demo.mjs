@@ -10,10 +10,16 @@
  * printed. Safe to re-run: demo tags for the demo tokens are replaced.
  */
 import { createClient } from "@supabase/supabase-js";
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { hashActivationCode } from "../lib/tokens.ts";
+import { assertActivationPeppers, usesProductionSupabaseProject } from "../lib/production-env.ts";
 
-if (process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production") {
-  console.error("Refusing to seed demo data: NODE_ENV/VERCEL_ENV is production.");
+if (
+  process.env.NODE_ENV === "production" ||
+  process.env.VERCEL_ENV === "production" ||
+  process.env.NEXT_PUBLIC_APP_ENV === "production"
+) {
+  console.error("Refusing to seed demo data: NODE_ENV, VERCEL_ENV or NEXT_PUBLIC_APP_ENV is production.");
   process.exit(1);
 }
 
@@ -33,8 +39,23 @@ if (!url || !serviceKey) {
 // NODE_ENV is unset for `node --env-file=.env.local scripts/seed-demo.mjs`, so the
 // guard above misses the real production project. The ref is public (it ships in
 // the browser bundle), so refuse it by name: demo data belongs in staging only.
-if (url.includes("specrotehblwkvhagsrq")) {
+if (usesProductionSupabaseProject(url)) {
   console.error("Refusing to seed demo data: that URL is the production Supabase project.");
+  process.exit(1);
+}
+
+// The seed uses the same resolver and hashing as the app, so a demo tag is always
+// claimable with the pepper this environment actually uses. There is no fallback.
+let activationPepper;
+try {
+  [activationPepper] = assertActivationPeppers({
+    appEnv: "development",
+    supabaseUrl: url,
+    pepper: process.env.ACTIVATION_PEPPER,
+    previous: process.env.ACTIVATION_PEPPER_PREVIOUS,
+  });
+} catch (error) {
+  console.error(`Refusing to seed demo data: ${error.message}`);
   process.exit(1);
 }
 
@@ -192,7 +213,9 @@ async function main() {
     if (privacyError) throw privacyError;
   }
 
-  const codeHash = createHash("sha256").update(DEMO_CODE.replace(/[^A-Za-z0-9]/g, "")).digest("hex");
+  // Shared implementation (lib/tokens.ts): normalization and HMAC cannot drift from the
+  // activation form. The production and project guards above already refused to run here.
+  const codeHash = hashActivationCode(DEMO_CODE, activationPepper);
   const expires = new Date();
   expires.setFullYear(expires.getFullYear() + 2);
 

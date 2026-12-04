@@ -32,7 +32,7 @@ export function LuggageImageUploader({
         <div className="min-w-0 flex-1">
           <h2 className="text-[14px] font-semibold">Luggage photo</h2>
           <p className="mt-1 text-xs leading-relaxed text-muted">
-            A clear photo helps a finder recognise the bag. JPEG, PNG or WebP, up to 5 MB. Shown publicly.
+            A clear photo helps a finder recognise the bag. JPEG, PNG or WebP, up to 4 MB. Shown publicly.
           </p>
 
           <form action={formAction} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">

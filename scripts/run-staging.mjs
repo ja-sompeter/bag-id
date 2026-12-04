@@ -12,24 +12,22 @@
  * or PRODUCTION_API_KEY can never leak into a staging session. Nothing is read
  * from, written to or printed about the production project except its public URL,
  * which is compared so staging cannot silently point at production.
+ *
+ * ACTIVATION_PEPPER is required here as well: staging never falls back to a
+ * development pepper, because activation codes minted in one environment cannot
+ * be claimed in another. The checks themselves live in scripts/staging-env.mjs so
+ * the logic tests can run them.
  */
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { collectStagingConfig } from "./staging-env.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const stagingFile = path.join(root, ".env.staging.local");
 const productionFile = path.join(root, ".env.local");
 const nextBin = path.join(root, "node_modules", "next", "dist", "bin", "next");
-
-const REQUIRED = [
-  "NEXT_PUBLIC_SUPABASE_URL",
-  "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
-  "NEXT_PUBLIC_SITE_URL",
-  "SUPABASE_SERVICE_ROLE_KEY",
-  "CONTACT_IP_SALT",
-];
 
 /** Minimal .env parser (KEY=VALUE, optional quotes, export prefix, comments). */
 function parseEnv(text) {
@@ -59,47 +57,19 @@ function fail(message) {
   process.exit(1);
 }
 
-if (!existsSync(stagingFile)) {
-  fail(`.env.staging.local is missing. Create it from the template in the repository root.`);
-}
 if (!existsSync(nextBin)) fail("Next.js is not installed. Run npm install first.");
 
 const staging = readEnv(stagingFile);
 const production = readEnv(productionFile);
 
-const unfilled = REQUIRED.filter((key) => {
-  const value = (staging[key] ?? "").trim();
-  if (!value || /^(your-|change-me|<)/.test(value)) return true;
-  return key === "NEXT_PUBLIC_SUPABASE_URL" && value.includes("your-");
+const { errors, config } = collectStagingConfig({
+  staging,
+  production,
+  existsStagingFile: existsSync(stagingFile),
 });
-if (unfilled.length > 0) {
-  fail(`fill in these values in .env.staging.local first:\n  ${unfilled.join("\n  ")}`);
-}
+if (errors.length > 0) fail(errors.join("\n\n"));
 
-const supabaseUrl = staging.NEXT_PUBLIC_SUPABASE_URL.trim().replace(/\/$/, "");
-if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(supabaseUrl)) {
-  fail("NEXT_PUBLIC_SUPABASE_URL must look like https://<project-ref>.supabase.co");
-}
-if (staging.SUPABASE_SERVICE_ROLE_KEY.length < 20) {
-  fail("SUPABASE_SERVICE_ROLE_KEY is too short to be a staging service-role key.");
-}
-if (production.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/\/$/, "") === supabaseUrl) {
-  fail("NEXT_PUBLIC_SUPABASE_URL in .env.staging.local is the production project from .env.local.");
-}
-if (production.SUPABASE_SERVICE_ROLE_KEY && production.SUPABASE_SERVICE_ROLE_KEY === staging.SUPABASE_SERVICE_ROLE_KEY) {
-  fail("SUPABASE_SERVICE_ROLE_KEY in .env.staging.local is the production key from .env.local.");
-}
-
-const siteUrl = staging.NEXT_PUBLIC_SITE_URL.trim().replace(/\/$/, "");
-let site;
-try {
-  site = new URL(siteUrl);
-} catch {
-  fail("NEXT_PUBLIC_SITE_URL must be an absolute URL such as http://localhost:3001");
-}
-if (site.hostname === "bagid.sk" || site.hostname === "www.bagid.sk") {
-  fail("NEXT_PUBLIC_SITE_URL points at the production site. Use a staging or localhost URL.");
-}
+const { supabaseUrl, siteUrl, site } = config;
 
 const env = { ...process.env };
 for (const key of Object.keys(production)) {

@@ -29,6 +29,7 @@ One row per authenticated user, created by the `handle_new_user` trigger on `aut
 | `id` | uuid PK | |
 | `batch_name` | text | Admin-supplied |
 | `total_tags` | integer | `>= 0` |
+| `code_generation` | integer | `>= 0`; starts at 0 and increments after each successful re-issue |
 | `created_by` | uuid | `profiles(id)` on delete set null |
 | `created_at` | timestamptz | |
 
@@ -44,7 +45,7 @@ One row per physical NFC tag.
 | `owner_id` | uuid | `profiles(id)` on delete set null |
 | `status` | `tag_status` | `unassigned`, `pending_activation`, `active`, `inactive`, `lost`, `revoked` |
 | `batch_id` | uuid | `production_batches(id)` on delete set null |
-| `activation_code_hash` | text | SHA-256 hash only; cleared after claim |
+| `activation_code_hash` | text | HMAC-SHA256 hash only; cleared after claim |
 | `activation_expires_at` | timestamptz | Two years from generation |
 | `activated_at` | timestamptz | |
 | `created_at`, `updated_at` | timestamptz | |

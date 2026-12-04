@@ -14,7 +14,7 @@ BAG ID is **not** a GPS tracker. It contains no battery, no radio and no locatio
 ## How BAG ID works
 
 1. **Production.** The BAG ID team generates a batch of tags in `/admin/tags`. Each tag gets a random
-   public token and a one-time activation code; only a SHA-256 hash of the code is stored.
+   public token and a one-time activation code; only an HMAC-SHA256 hash of the code is stored.
 2. **NFC writing.** A local writer (outside this web app) writes
    `https://<site>/b/<token>` to the physical tag. The browser never controls USB hardware.
 3. **Attach and activate.** The customer fixes the tag to their luggage, creates an account and enters
@@ -146,6 +146,8 @@ never cutting validation, security or accessibility. See `AGENTS.md`.
    supabase/migrations/20261114000200_functions.sql
    supabase/migrations/20261114000300_policies.sql
    supabase/migrations/20261115000100_hardening.sql
+   supabase/migrations/20261115000200_activation_owner_invariant.sql
+   supabase/migrations/20261117000100_batch_transactions.sql
    ```
 
    Alternatively use the Supabase CLI:
@@ -197,9 +199,19 @@ cp .env.example .env.local
 | `RESEND_API_KEY` | no | Enables email notifications for new messages |
 | `NOTIFICATION_FROM_EMAIL` | no | Verified sender for Resend |
 | `CONTACT_IP_SALT` | recommended | Salt for hashed finder IPs in rate limiting |
+| `ACTIVATION_PEPPER` | yes, every environment | Server-only HMAC pepper for activation codes; 32+ chars, no fallback (`.env.staging.local` needs its own) |
+| `ACTIVATION_PEPPER_PREVIOUS` | no | Old pepper(s), comma separated, kept for verification during a rotation (max 2) |
 | `PRODUCTION_API_KEY` | no | Enables the local NFC writer production API |
 
 Run `npm run check:supabase` after applying the schema to verify the tables, auth service and `media` bucket.
+
+### Rotating `ACTIVATION_PEPPER`
+
+1. Move the current value to `ACTIVATION_PEPPER_PREVIOUS` and set the new value in `ACTIVATION_PEPPER`. Deploy once: new batches use the new pepper, tags printed earlier still verify with the previous one.
+2. Wait until every tag minted before the rotation is claimed.
+3. Clear `ACTIVATION_PEPPER_PREVIOUS`. Removing it while unclaimed tags still exist makes their codes invalid.
+
+A batch whose CSV was lost can be re-issued from `/admin/tags` — per batch row, or with the batch id shown under it. Each re-issue is one database transaction: every unclaimed tag in the batch gets a new code, or nothing changes at all, and the replacement CSV downloads once. If that download never arrives, run it again: a new set is generated, because plaintext codes are never stored and a previous set cannot be recovered. Codes are valid for two years; an expired batch cannot be re-issued, so generate a new batch for the replacement tags.
 
 Nothing secret is ever imported into a client component. Only `NEXT_PUBLIC_*` values reach the browser.
 
@@ -290,7 +302,7 @@ Normalised schema, all timestamps, foreign keys and indexes in
   luggage-detail visibility, travel visibility, airline/flight/date visibility, contact-form switch,
   auto-hide expired travel
 - **contact_messages** — sender name/email/message, hashed IP, `read_at`
-- **production_batches** — batch name, tag count, creator
+- **production_batches** — batch name, tag count, code generation, creator
 - **production_logs** — per-tag write/verify/lock records with NFC UID and error text
 
 Enums: `tag_status`, `luggage_type`. Lost mode is stored on `luggage_profiles.is_lost` (single source
@@ -302,7 +314,7 @@ of truth); the `lost` enum value remains available for tag-level workflows.
   sampling (~81 bits of entropy). Never sequential, never the database id.
 - Unique index on `tags.token`.
 - Activation codes: 10 characters from a 32-symbol unambiguous alphabet, displayed as
-  `XXXX-XXXX-XX`, stored as SHA-256 hashes, single-use (cleared atomically on claim), 2-year expiry.
+  `XXXX-XXXX-XX`, stored as HMAC-SHA256 hashes, single-use (cleared atomically on claim), 2-year expiry.
 - The public URL alone cannot claim a tag: activation additionally requires the secret code.
 
 ---

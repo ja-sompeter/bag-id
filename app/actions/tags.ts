@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
+import { env } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { activationSchema, luggageSchema } from "@/lib/validation";
@@ -52,19 +53,34 @@ export async function activateTagAction(_prev: ActionState, formData: FormData):
 
   try {
     const admin = createAdminClient();
-    const { data, error } = await admin.rpc("activate_tag", {
-      p_code_hash: hashActivationCode(parsed.data.code),
-      p_owner: user.id,
-      p_luggage_name: parsed.data.luggageName,
-      p_luggage_type: parsed.data.luggageType,
-    });
 
-    if (error) {
-      console.error("activate_tag failed", { code: error.code, message: error.message });
+    // Verification tries the current pepper first, then any previous pepper kept for a
+    // rotation window, so a rotated pepper cannot silently invalidate printed codes.
+    // The outcome and messages are identical whichever pepper matched; neither the code,
+    // the pepper nor the hash is logged.
+    let result: { ok: boolean; error?: string; tag_id?: string } | null = null;
+
+    for (const pepper of env.activationVerificationPeppers) {
+      const { data, error } = await admin.rpc("activate_tag", {
+        p_code_hash: hashActivationCode(parsed.data.code, pepper),
+        p_owner: user.id,
+        p_luggage_name: parsed.data.luggageName,
+        p_luggage_type: parsed.data.luggageType,
+      });
+
+      if (error) {
+        console.error("activate_tag failed", { code: error.code, message: error.message });
+        return { error: "We could not activate this tag right now. Please try again shortly." };
+      }
+
+      result = data as { ok: boolean; error?: string; tag_id?: string };
+      if (result.ok || result.error === "expired") break;
+    }
+
+    if (!result) {
       return { error: "We could not activate this tag right now. Please try again shortly." };
     }
 
-    const result = data as { ok: boolean; error?: string; tag_id?: string };
     if (!result.ok) {
       return {
         error:

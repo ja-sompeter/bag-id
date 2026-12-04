@@ -15,8 +15,8 @@
     "typecheck": "tsc --noEmit",
     "check:supabase": "node --env-file=.env.local scripts/check-supabase.mjs",
     "test:logic": "node --experimental-strip-types --no-warnings scripts/test-logic.mjs",
-    "seed": "node --env-file=.env.local scripts/seed-demo.mjs",
-    "seed:staging": "node --env-file=.env.staging.local scripts/seed-demo.mjs"
+    "seed": "node --experimental-strip-types --no-warnings --env-file=.env.local scripts/seed-demo.mjs",
+    "seed:staging": "node --experimental-strip-types --no-warnings --env-file=.env.staging.local scripts/seed-demo.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",

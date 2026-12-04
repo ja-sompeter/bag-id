@@ -106,7 +106,7 @@ export type AdminTagRow = {
   activated_at: string | null;
   activation_expires_at: string | null;
   profiles: { full_name: string } | null;
-  production_batches: { batch_name: string } | null;
+  production_batches: { id: string; batch_name: string; code_generation: number } | null;
 };
 
 export type ContactMessageRow = {

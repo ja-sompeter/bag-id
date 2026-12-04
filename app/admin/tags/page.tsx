@@ -4,6 +4,7 @@ import { Download, ExternalLink, Plus, Search } from "lucide-react";
 import { Alert, Input, PageHeader, SectionCard, StatusBadge, buttonClass } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { GenerateTags } from "@/components/generate-tags";
+import { ReissueBatchButton } from "@/components/reissue-batch-button";
 import { ConfirmActionButton } from "@/components/confirm-action-button";
 import { createAdminClient, isServiceRoleConfigured } from "@/lib/supabase/admin";
 import { formatDate } from "@/lib/format";
@@ -36,7 +37,7 @@ export default async function AdminTagsPage({
   let query = admin
     .from("tags")
     .select(
-      "id, token, status, nfc_uid, created_at, activated_at, activation_expires_at, profiles(full_name), production_batches(batch_name)",
+      "id, token, status, nfc_uid, created_at, activated_at, activation_expires_at, profiles(full_name), production_batches(id, batch_name, code_generation)",
     )
     .order("created_at", { ascending: false })
     .limit(100);
@@ -51,7 +52,10 @@ export default async function AdminTagsPage({
     ...tag,
     profiles: one(tag.profiles as unknown as { full_name: string } | { full_name: string }[] | null),
     production_batches: one(
-      tag.production_batches as unknown as { batch_name: string } | { batch_name: string }[] | null,
+      tag.production_batches as unknown as
+        | { id: string; batch_name: string; code_generation: number }
+        | { id: string; batch_name: string; code_generation: number }[]
+        | null,
     ),
   })) as AdminTagRow[];
 
@@ -74,6 +78,46 @@ export default async function AdminTagsPage({
         description="Creates unassigned tags with unique public links and one-time activation codes."
       >
         <GenerateTags />
+      </SectionCard>
+
+      <SectionCard
+        title="Re-issue codes for a batch"
+        description="Recovery for a batch whose CSV was lost. All unclaimed tags in the batch get new codes in one transaction, or nothing changes; the CSV downloads once and codes already printed for them stop working. If the download never arrives, run it again — a new set is generated, because codes are never stored. The generation shown beside the batch id must be current: a second re-issue prepared against an older generation is refused instead of silently replacing codes another request already returned. Expired codes cannot be revived."
+      >
+        <form method="post" action="/api/admin/tags/reissue" className="flex flex-col gap-4 sm:flex-row sm:items-end">
+          <div className="flex-1">
+            <Input
+              label="Batch ID"
+              name="batchId"
+              placeholder="00000000-0000-0000-0000-000000000000"
+              hint="The batch this tag belongs to, shown as Batch on the tag rows"
+              required
+              maxLength={36}
+            />
+          </div>
+          <div className="sm:w-32">
+            <Input
+              label="Generation"
+              name="expectedGeneration"
+              type="number"
+              min={0}
+              step={1}
+              defaultValue={0}
+              hint="Shown beside the batch id"
+              required
+            />
+          </div>
+          <SubmitButton variant="secondary" size="sm" pendingLabel="Re-issuing…">
+            Re-issue and download CSV
+          </SubmitButton>
+        </form>
+        <label className="flex items-start gap-2 text-[12px] leading-relaxed text-muted">
+          <input type="checkbox" required className="mt-0.5" />
+          <span>
+            I understand every unclaimed tag in this batch gets a new code, codes already printed stop working,
+            and the replacement CSV is shown only once.
+          </span>
+        </label>
       </SectionCard>
 
       <SectionCard
@@ -177,11 +221,27 @@ export default async function AdminTagsPage({
                     <td className="px-3 py-3.5">
                       <StatusBadge status={tag.status as TagStatus} />
                     </td>
-                    <td className="px-3 py-3.5 text-muted">{tag.production_batches?.batch_name ?? "—"}</td>
+                    <td className="px-3 py-3.5 text-muted">
+                      {tag.production_batches?.batch_name ?? "—"}
+                      {tag.production_batches ? (
+                        <p className="mt-0.5 font-mono text-[10px] text-muted">
+                          {tag.production_batches.id} · generation {tag.production_batches.code_generation}
+                        </p>
+                      ) : null}
+                    </td>
                     <td className="px-3 py-3.5 text-muted">{tag.profiles?.full_name ?? "Unassigned"}</td>
                     <td className="px-3 py-3.5 text-muted">{formatDate(tag.created_at)}</td>
                     <td className="px-5 py-3.5">
                       <div className="flex justify-end gap-1.5">
+                        {tag.production_batches &&
+                        (tag.status === "unassigned" || tag.status === "pending_activation") ? (
+                          <ReissueBatchButton
+                            batchId={tag.production_batches.id}
+                            batchName={tag.production_batches.batch_name}
+                            codeGeneration={tag.production_batches.code_generation}
+                            className="rounded-md border border-line-strong bg-surface px-2.5 py-1 text-[11px] font-medium text-body hover:bg-canvas"
+                          />
+                        ) : null}
                         {tag.status === "active" ? (
                           <ConfirmActionButton
                             action={adminSetTagStatusAction}

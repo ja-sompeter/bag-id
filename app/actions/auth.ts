@@ -9,6 +9,11 @@ import { fieldText, firstIssue, safeNext, type ActionState } from "@/lib/forms";
 const CONFIG_ERROR =
   "BAG ID is not connected to Supabase yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to .env.local, then restart the server.";
 
+// One response for both outcomes: a fresh address and an address that already has an
+// account must be indistinguishable, otherwise this form becomes an enumeration oracle.
+const SIGNUP_CONFIRMATION =
+  "We sent a confirmation link to your email address. Open it to finish creating your BAG ID account, then log in.";
+
 export async function loginAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const parsed = loginSchema.safeParse({
     email: fieldText(formData, "email"),
@@ -55,13 +60,20 @@ export async function registerAction(_prev: ActionState, formData: FormData): Pr
       },
     });
 
-    if (error) return { error: error.message };
+    if (error) {
+      // Never forward Supabase's message: "User already registered" reveals whether an
+      // address has an account. An existing address gets the same answer as a new one.
+      const alreadyRegistered =
+        error.code === "user_already_exists" || /already|exists|registered/i.test(error.message);
+      if (alreadyRegistered) return { success: SIGNUP_CONFIRMATION };
+
+      return {
+        error: "We could not create your account right now. Please try again in a few minutes.",
+      };
+    }
     if (data.session) redirect("/dashboard");
 
-    return {
-      success:
-        "We sent a confirmation link to your email address. Open it to finish creating your BAG ID account, then log in.",
-    };
+    return { success: SIGNUP_CONFIRMATION };
   } catch (error) {
     if (error && typeof error === "object" && "digest" in error) throw error;
     return { error: CONFIG_ERROR };

@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 
 // Ambiguous characters (0/O, 1/I) are excluded so codes can be read from a label.
 const TOKEN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -31,8 +31,16 @@ export function normalizeActivationCode(input: string): string {
   return input.toUpperCase().replace(/[^0-9A-Z]/g, "");
 }
 
-export function hashActivationCode(input: string): string {
-  return createHash("sha256").update(normalizeActivationCode(input)).digest("hex");
+/**
+ * HMAC-SHA256 of the normalized code, keyed with the server-only pepper.
+ *
+ * The pepper is a parameter so this module stays pure: callers must pass
+ * env.activationPepper explicitly. The stored digest is never fed back through this
+ * function — verification hashes the customer's code exactly once.
+ */
+export function hashActivationCode(input: string, pepper: string): string {
+  if (!pepper) throw new Error("Activation pepper is not configured.");
+  return createHmac("sha256", pepper).update(normalizeActivationCode(input)).digest("hex");
 }
 
 export function hashIp(value: string, salt: string): string {

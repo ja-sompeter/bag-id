@@ -2,12 +2,14 @@ import { createClient } from "@/lib/supabase/server";
 import { env } from "@/lib/env";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX_BYTES = 5 * 1024 * 1024;
+// Must stay within serverActions.bodySizeLimit in next.config.ts (4 MB) and Vercel's
+// 4.5 MB function payload limit. Avatar and luggage uploads both use this check.
+const MAX_BYTES = 4 * 1024 * 1024;
 
 export function readImageField(value: FormDataEntryValue | null): { file: File } | { error: string } {
   if (!(value instanceof File) || value.size === 0) return { error: "Choose an image to upload." };
   if (!ALLOWED_TYPES.includes(value.type)) return { error: "Use a JPEG, PNG or WebP image." };
-  if (value.size > MAX_BYTES) return { error: "Images must be 5 MB or smaller." };
+  if (value.size > MAX_BYTES) return { error: "Images must be 4 MB or smaller." };
   return { file: value };
 }
 
